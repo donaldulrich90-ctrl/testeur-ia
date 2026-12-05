@@ -39,6 +39,7 @@ def projet_detail(request, pk):
     contexte = {
         "projet": projet,
         "comptes": projet.comptes.all()[:20],
+        "compte_fourni": projet.comptes.filter(fourni=True).order_by("-pk").first(),
         "sessions": projet.sessions.all()[:20],
         "carte": carte,
         "pages": carte.pages.all()[:100] if carte else [],

@@ -316,3 +316,42 @@ class WebSocketTests(TransactionTestCase):
         ws = self._client(self.autre)
         connecte, _ = await ws.connect()
         self.assertFalse(connecte)
+
+
+class DeciderTests(TestCase):
+    """L'appel au modèle : choix d'outil libre et rappel si le modèle répond en texte."""
+
+    @staticmethod
+    def _reponse(*blocs):
+        return mock.Mock(content=list(blocs))
+
+    def _client(self, *reponses):
+        client = mock.Mock()
+        client.messages.create.side_effect = list(reponses)
+        return client
+
+    def test_choix_d_outil_libre_et_action_renvoyee(self):
+        outil = mock.Mock(type="tool_use", input={"action": "terminer"})
+        outil.name = "agir"
+        client = self._client(self._reponse(outil))
+        with mock.patch("agent.llm._client_ia", return_value=client):
+            self.assertEqual(llm.decider("contexte", "aW1n"), {"action": "terminer"})
+        appel = client.messages.create.call_args.kwargs
+        self.assertEqual(appel["tool_choice"], {"type": "auto"})
+
+    def test_rappel_si_le_modele_repond_en_texte(self):
+        texte = mock.Mock(type="text", text="Je vais me connecter.")
+        outil = mock.Mock(type="tool_use", input={"action": "cliquer", "element": 3})
+        outil.name = "agir"
+        client = self._client(self._reponse(texte), self._reponse(outil))
+        with mock.patch("agent.llm._client_ia", return_value=client):
+            self.assertEqual(llm.decider("contexte", "aW1n")["action"], "cliquer")
+        second = client.messages.create.call_args_list[1].kwargs["messages"]
+        self.assertEqual(second[-1]["content"], llm.RAPPEL_OUTIL)
+
+    def test_erreur_si_toujours_pas_d_action(self):
+        texte = mock.Mock(type="text", text="...")
+        client = self._client(self._reponse(texte), self._reponse(texte))
+        with mock.patch("agent.llm._client_ia", return_value=client):
+            with self.assertRaises(RuntimeError):
+                llm.decider("contexte", "aW1n")

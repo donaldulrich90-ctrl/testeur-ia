@@ -92,6 +92,7 @@ Ta mission dans cette session d'EXPLORATION :
 5. Choisir `terminer` quand l'essentiel est exploré, ou si tu es bloqué ; donne alors `resume_app`.
 
 Règles impératives :
+- Réponds TOUJOURS en appelant l'outil agir, jamais par du texte seul.
 - Une seule action par réponse, sur un élément [n] de la dernière observation.
 - Reste dans le périmètre autorisé ; n'utilise aller_a que pour une URL de ce périmètre.
 - Aucune action irréversible ou ayant un effet réel : pas de suppression de données, pas de paiement,
@@ -162,27 +163,51 @@ def _client_ia():
     return _client
 
 
-def decider(contexte: str, capture_base64: str) -> dict:
-    reponse = _client_ia().messages.create(
-        model=settings.AGENT_MODELE_IA,
-        max_tokens=1500,
-        system=SYSTEME,
-        tools=[OUTIL_AGIR],
-        tool_choice={"type": "tool", "name": "agir"},
-        messages=[
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "image",
-                        "source": {"type": "base64", "media_type": "image/jpeg", "data": capture_base64},
-                    },
-                    {"type": "text", "text": contexte},
-                ],
-            }
-        ],
-    )
+RAPPEL_OUTIL = "Réponds uniquement en appelant l'outil agir, avec une seule action."
+
+
+def _action(reponse):
     for bloc in reponse.content:
         if bloc.type == "tool_use" and bloc.name == "agir":
             return bloc.input
+    return None
+
+
+def decider(contexte: str, capture_base64: str) -> dict:
+    """Demande au modèle la prochaine action.
+
+    Les modèles récents refusent un outil imposé (tool_choice "tool" ou "any") :
+    on laisse le choix au modèle ("auto"), la consigne système exige l'outil, et
+    s'il répond en texte on le lui rappelle une fois.
+    """
+    messages = [
+        {
+            "role": "user",
+            "content": [
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": "image/jpeg", "data": capture_base64},
+                },
+                {"type": "text", "text": contexte},
+            ],
+        }
+    ]
+    client = _client_ia()
+    for essai in range(2):
+        reponse = client.messages.create(
+            model=settings.AGENT_MODELE_IA,
+            max_tokens=1500,
+            system=SYSTEME,
+            tools=[OUTIL_AGIR],
+            tool_choice={"type": "auto"},
+            messages=messages,
+        )
+        action = _action(reponse)
+        if action is not None:
+            return action
+        texte = " ".join(b.text for b in reponse.content if b.type == "text").strip()
+        messages = messages + [
+            {"role": "assistant", "content": texte or "(pas d'action)"},
+            {"role": "user", "content": RAPPEL_OUTIL},
+        ]
     raise RuntimeError("Le modèle n'a pas renvoyé d'action")

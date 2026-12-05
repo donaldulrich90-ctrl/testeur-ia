@@ -20,7 +20,11 @@
 {% else %}
 <div class="carte">
   <h2>Lancer une session d'exploration</h2>
+  {% if compte_fourni %}
+  <p class="doux">L'agent se connecte avec le compte <strong>{{ compte_fourni.login }}</strong>, puis explore l'application et en dresse la carte.</p>
+  {% else %}
   <p class="doux">L'agent crée un compte de test, s'inscrit, puis explore l'application et en dresse la carte.</p>
+  {% endif %}
   <form method="post" action="{% url 'session_lancer' projet.pk %}" class="commandes">{% csrf_token %}
     {{ form_consigne.consigne }}
     <button class="btn principal" type="submit">Lancer l'agent</button>
