@@ -138,3 +138,24 @@ class VuesTests(TestCase):
         rep = self.client.get(reverse("projet_detail", args=[projet.pk]))
         self.assertContains(rep, projet.jeton_verification)
         self.assertContains(self.client.get(reverse("tableau_de_bord")), "Boutique")
+
+
+class PremierCompteTests(TestCase):
+    def test_creation_du_gestionnaire_une_seule_fois(self):
+        # sans aucun compte, la connexion envoie vers la création du gestionnaire
+        self.assertRedirects(self.client.get(reverse("login")), reverse("premier_compte"))
+        rep = self.client.post(reverse("premier_compte"), {
+            "username": "donald", "password1": "Forage-Bombore-2026", "password2": "Forage-Bombore-2026",
+        })
+        self.assertRedirects(rep, reverse("tableau_de_bord"))
+        gestionnaire = get_user_model().objects.get()
+        self.assertTrue(gestionnaire.is_superuser and gestionnaire.is_staff)
+
+        # ensuite, la page n'est plus accessible et la connexion redevient normale
+        self.client.logout()
+        self.assertRedirects(self.client.get(reverse("premier_compte")), reverse("login"))
+        self.assertEqual(self.client.get(reverse("login")).status_code, 200)
+        rep = self.client.post(reverse("premier_compte"), {
+            "username": "pirate", "password1": "Autre-Mot-2026!", "password2": "Autre-Mot-2026!",
+        })
+        self.assertEqual(get_user_model().objects.count(), 1)

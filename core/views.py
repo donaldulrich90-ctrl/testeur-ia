@@ -1,5 +1,8 @@
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth import get_user_model, login
+from django.contrib.auth import views as auth_views
+from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.decorators import login_required
 from django.db import connection
 from django.http import HttpResponse
@@ -67,3 +70,27 @@ def sante(request):
     with connection.cursor() as curseur:
         curseur.execute("SELECT 1")
     return HttpResponse("ok", content_type="text/plain")
+
+
+def connexion(request):
+    """Page de connexion ; tant qu'aucun compte n'existe, envoie vers la création du gestionnaire."""
+    if not get_user_model().objects.exists():
+        return redirect("premier_compte")
+    return auth_views.LoginView.as_view()(request)
+
+
+def premier_compte(request):
+    """Création du compte gestionnaire, possible une seule fois : quand la plateforme n'a aucun compte."""
+    User = get_user_model()
+    if User.objects.exists():
+        return redirect("login")
+    form = UserCreationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        gestionnaire = form.save(commit=False)
+        gestionnaire.is_staff = True
+        gestionnaire.is_superuser = True
+        gestionnaire.save()
+        login(request, gestionnaire)
+        messages.success(request, "Compte gestionnaire créé. Bienvenue !")
+        return redirect("tableau_de_bord")
+    return render(request, "registration/premier_compte.html", {"form": form})

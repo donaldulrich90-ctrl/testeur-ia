@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titre %}Bienvenue · Testeur IA{% endblock %}
+{% block contenu %}
+<div class="carte" style="max-width:460px;margin:40px auto">
+  <h1>Bienvenue sur Testeur IA</h1>
+  <p class="doux">La plateforme n'a encore aucun compte. Crée le compte gestionnaire :
+  il aura tous les droits. Cette page disparaît dès qu'il est créé.</p>
+  <form method="post">{% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn principal" type="submit">Créer mon compte gestionnaire</button>
+  </form>
+</div>
+{% endblock %}
