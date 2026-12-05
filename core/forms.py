@@ -33,3 +33,21 @@ class ConsigneForm(forms.Form):
         max_length=500,
         widget=forms.TextInput(attrs={"placeholder": "Ex. : explore surtout l'espace administrateur"}),
     )
+
+
+class CompteFourniForm(forms.Form):
+    """Compte existant donné à l'agent, pour les applications sans inscription libre."""
+
+    libelle = forms.CharField(
+        label="Rôle de ce compte", max_length=80, initial="utilisateur",
+        widget=forms.TextInput(attrs={"placeholder": "Ex. : société minière"}),
+    )
+    identifiant = forms.CharField(
+        label="Identifiant de connexion", max_length=150,
+        widget=forms.TextInput(attrs={"placeholder": "Ex. : demo.mine", "autocomplete": "off"}),
+    )
+    mot_de_passe = forms.CharField(
+        label="Mot de passe", max_length=200,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+        help_text="Stocké chiffré ; jamais affiché, ni envoyé à l'IA.",
+    )

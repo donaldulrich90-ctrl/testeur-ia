@@ -78,10 +78,15 @@ OUTIL_AGIR = {
 
 SYSTEME = """Tu es un testeur QA expérimenté qui découvre une application web pour la première fois.
 Ta mission dans cette session d'EXPLORATION :
-1. Créer un compte avec l'identité fournie (page d'inscription), en utilisant UNIQUEMENT ces marqueurs :
-   {{PRENOM}}, {{NOM}}, {{NOM_COMPLET}}, {{EMAIL}}, {{MOT_DE_PASSE}}. Ne les invente jamais toi-même.
+1. Entrer dans l'application selon le « mode_d_acces » du contexte :
+   - « inscription » : crée un compte avec l'identité fournie (page d'inscription) ;
+   - « compte_fourni » : le compte EXISTE déjà, ne crée aucun compte ; va sur la page de connexion
+     et connecte-toi avec {{IDENTIFIANT}} et {{MOT_DE_PASSE}}.
+   Utilise UNIQUEMENT ces marqueurs pour l'identité : {{PRENOM}}, {{NOM}}, {{NOM_COMPLET}}, {{EMAIL}},
+   {{IDENTIFIANT}}, {{MOT_DE_PASSE}}. Ne les invente jamais toi-même.
 2. Si l'app demande de confirmer l'adresse e-mail : action lire_email, puis aller_a le lien de confirmation.
-3. Te connecter avec ce compte si nécessaire.
+3. Si l'app impose de changer le mot de passe ou une double authentification que tu ne peux pas
+   franchir : mets compte_statut à « bloque » et termine en l'expliquant.
 4. Explorer méthodiquement : chaque menu, onglet, liste et page de détail, pour comprendre à quoi sert
    l'application et quels sont ses parcours métier (ex. « créer une commande »). Note-les dans `parcours`.
 5. Choisir `terminer` quand l'essentiel est exploré, ou si tu es bloqué ; donne alors `resume_app`.
@@ -121,8 +126,10 @@ def construire_contexte(*, projet, compte, observation, pages_connues, parcours_
         "application": {"url": projet.url_base, "domaines_autorises": projet.liste_domaines()},
         "consignes_du_client": projet.instructions or "aucune",
         "consignes_en_direct": consignes or "aucune",
+        "mode_d_acces": "compte_fourni" if compte.fourni else "inscription",
         "identite_de_test": {
             "role_vise": compte.libelle,
+            "identifiant": compte.login,
             "prenom": compte.prenom,
             "nom": compte.nom,
             "email": compte.email,

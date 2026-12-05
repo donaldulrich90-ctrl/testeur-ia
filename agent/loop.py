@@ -24,7 +24,7 @@ log = logging.getLogger(__name__)
 E = EvenementSession.Type
 S = Session.Statut
 
-MARQUEURS = ("{{PRENOM}}", "{{NOM}}", "{{NOM_COMPLET}}", "{{EMAIL}}", "{{MOT_DE_PASSE}}")
+MARQUEURS = ("{{PRENOM}}", "{{NOM}}", "{{NOM_COMPLET}}", "{{EMAIL}}", "{{IDENTIFIANT}}", "{{MOT_DE_PASSE}}")
 
 
 def _url_canonique(url: str) -> str:
@@ -39,6 +39,7 @@ def _remplacer_marqueurs(texte: str, compte: CompteTest) -> str:
         "{{NOM}}": compte.nom,
         "{{NOM_COMPLET}}": f"{compte.prenom} {compte.nom}",
         "{{EMAIL}}": compte.email,
+        "{{IDENTIFIANT}}": compte.login,
         "{{MOT_DE_PASSE}}": compte.mot_de_passe,
     }
     for marqueur in MARQUEURS:
@@ -99,6 +100,8 @@ def _executer(nav: Navigateur, action: dict, compte: CompteTest, session: Sessio
             time.sleep(3)
             return "ok", None
         if type_ == "lire_email":
+            if not compte.email:
+                return "ce compte fourni n'a pas de boîte e-mail de test", None
             email = dernier_email(compte.email)
             if not email:
                 return "aucun e-mail reçu pour l'instant", None
@@ -165,10 +168,17 @@ def executer_session(session_id: int):
 
     try:
         carte, _ = CarteApp.objects.get_or_create(projet=projet)
-        compte = session.compte or creer_compte_test(projet)
+        # Compte fourni par le client (applications sans inscription libre) en priorité,
+        # sinon une identité fictive que l'agent inscrit lui-même.
+        compte = (
+            session.compte
+            or projet.comptes.filter(fourni=True).order_by("-cree_le").first()
+            or creer_compte_test(projet)
+        )
         session.compte = compte
         session.save(update_fields=["compte"])
-        _statut(session, S.EN_COURS, f"Session démarrée avec le compte {compte.email}")
+        _statut(session, S.EN_COURS, f"Session démarrée avec le compte {compte.login}"
+                + (" (fourni)" if compte.fourni else ""))
 
         with Navigateur(projet, sur_image=lambda img: emettre_image(session.id, img)) as nav:
             nav.aller(projet.url_base)

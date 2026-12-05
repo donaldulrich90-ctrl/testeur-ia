@@ -67,7 +67,9 @@ class ProjetCible(models.Model):
 
 
 class CompteTest(models.Model):
-    """Identité fictive créée par l'agent dans l'application testée."""
+    """Compte utilisé par l'agent dans l'application testée : soit une identité fictive qu'il
+    crée lui-même (inscription), soit un compte existant fourni par le client (fourni=True),
+    pour les applications sans inscription libre."""
 
     class Statut(models.TextChoices):
         PREVU = "prevu", "Prévu"
@@ -77,9 +79,14 @@ class CompteTest(models.Model):
 
     projet = models.ForeignKey(ProjetCible, on_delete=models.CASCADE, related_name="comptes")
     libelle = models.CharField("Rôle visé", max_length=80, default="utilisateur")
-    prenom = models.CharField(max_length=60)
-    nom = models.CharField(max_length=60)
-    email = models.EmailField()
+    prenom = models.CharField(max_length=60, blank=True)
+    nom = models.CharField(max_length=60, blank=True)
+    email = models.EmailField(blank=True)
+    identifiant = models.CharField(
+        "Identifiant de connexion", max_length=150, blank=True,
+        help_text="Nom d'utilisateur du compte fourni ; vide = l'e-mail sert d'identifiant.",
+    )
+    fourni = models.BooleanField("Compte fourni par le client", default=False)
     mot_de_passe_chiffre = models.TextField(editable=False)
     statut = models.CharField(max_length=20, choices=Statut.choices, default=Statut.PREVU)
     cree_le = models.DateTimeField(auto_now_add=True)
@@ -89,7 +96,12 @@ class CompteTest(models.Model):
         verbose_name = "compte de test"
 
     def __str__(self):
-        return f"{self.email} ({self.get_statut_display()})"
+        return f"{self.login} ({self.get_statut_display()})"
+
+    @property
+    def login(self) -> str:
+        """Ce que l'agent tape dans le champ identifiant de la page de connexion."""
+        return self.identifiant or self.email
 
     @property
     def mot_de_passe(self) -> str:

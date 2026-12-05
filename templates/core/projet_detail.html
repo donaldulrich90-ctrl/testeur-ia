@@ -71,8 +71,17 @@
   <div class="carte">
     <h2>Comptes de test</h2>
     {% for c in comptes %}
-      <p>{{ c.email }} <span class="badge">{{ c.get_statut_display }}</span></p>
-    {% empty %}<p class="doux">Créés automatiquement au lancement d'une session.</p>{% endfor %}
+      <p>{{ c.login }} <span class="badge">{{ c.get_statut_display }}</span>
+      {% if c.fourni %}<span class="badge ok">fourni · {{ c.libelle }}</span>{% endif %}</p>
+    {% empty %}<p class="doux">Aucun : l'agent en crée un s'il peut s'inscrire.</p>{% endfor %}
+
+    <h2 style="margin-top:16px">Donner un compte existant à l'agent</h2>
+    <p class="doux">Pour une application sans inscription libre : l'agent se connectera avec ce compte
+    au lieu d'en créer un. Utilise un compte de test ou de démonstration, jamais un vrai compte.</p>
+    <form method="post" action="{% url 'compte_fourni_ajouter' projet.pk %}">{% csrf_token %}
+      {{ form_compte.as_p }}
+      <button class="btn" type="submit">Enregistrer ce compte</button>
+    </form>
   </div>
 </div>
 {% endblock %}

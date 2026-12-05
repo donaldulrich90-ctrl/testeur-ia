@@ -9,8 +9,8 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from .forms import ConsigneForm, ProjetForm
-from .models import ProjetCible
+from .forms import CompteFourniForm, ConsigneForm, ProjetForm
+from .models import CompteTest, ProjetCible
 from .verification import verifier_domaine
 
 
@@ -44,6 +44,7 @@ def projet_detail(request, pk):
         "pages": carte.pages.all()[:100] if carte else [],
         "parcours": carte.parcours.all() if carte else [],
         "form_consigne": ConsigneForm(),
+        "form_compte": CompteFourniForm(),
         "fichier_verification": settings.VERIFICATION_FICHIER,
         "prefixe_dns": settings.VERIFICATION_PREFIXE_DNS,
     }
@@ -94,3 +95,23 @@ def premier_compte(request):
         messages.success(request, "Compte gestionnaire créé. Bienvenue !")
         return redirect("tableau_de_bord")
     return render(request, "registration/premier_compte.html", {"form": form})
+
+
+@login_required
+@require_POST
+def compte_fourni_ajouter(request, pk):
+    projet = get_object_or_404(ProjetCible, pk=pk, proprietaire=request.user)
+    form = CompteFourniForm(request.POST)
+    if form.is_valid():
+        compte = CompteTest(
+            projet=projet,
+            fourni=True,
+            libelle=form.cleaned_data["libelle"],
+            identifiant=form.cleaned_data["identifiant"],
+        )
+        compte.mot_de_passe = form.cleaned_data["mot_de_passe"]
+        compte.save()
+        messages.success(request, f"Compte « {compte.identifiant} » enregistré : l'agent s'en servira pour se connecter.")
+    else:
+        messages.error(request, "Compte non enregistré : renseigne l'identifiant et le mot de passe.")
+    return redirect("projet_detail", pk=projet.pk)

@@ -4,7 +4,7 @@
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px;flex-wrap:wrap">
   <div>
     <h1 style="margin:0">Session #{{ session.pk }} · {{ projet.nom }}</h1>
-    <span class="doux">Compte de test : <span id="compte">{{ session.compte.email|default:"en cours de création" }}</span></span>
+    <span class="doux">Compte de test : <span id="compte">{{ session.compte.login|default:"en cours de création" }}</span></span>
   </div>
   <div>
     <span id="statut" class="badge">{{ session.get_statut_display }}</span>

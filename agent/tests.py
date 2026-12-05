@@ -142,6 +142,28 @@ class BoucleAgentTests(TestCase):
         self.assertTrue(page.capture.name)
         self.assertEqual(carte.parcours.get().etapes, ["Inscription", "Confirmation"])
 
+    def test_compte_fourni_utilise_pour_se_connecter(self):
+        fourni = CompteTest(projet=self.projet, fourni=True, libelle="société minière", identifiant="demo.mine")
+        fourni.mot_de_passe = "Demo-Guidex-2026"
+        fourni.save()
+        connexion = {
+            "pensee": "Je me connecte avec le compte fourni.",
+            "page": {"type": "connexion", "resume": "Connexion"},
+            "action": {"type": "saisir", "element_id": 1, "texte": "{{IDENTIFIANT}}"},
+        }
+        with decisions(connexion, SAISIR_MDP, TERMINER) as decider:
+            executer_session(self.session.pk)
+
+        self.session.refresh_from_db()
+        self.assertEqual(self.session.compte, fourni)
+        self.assertEqual(CompteTest.objects.count(), 1)  # aucun compte fictif créé
+        nav = FauxNavigateur.instances[0]
+        self.assertIn(("saisir", 1, "demo.mine"), nav.actions)
+        self.assertIn(("saisir", 2, "Demo-Guidex-2026"), nav.actions)
+        contexte_envoye = decider.call_args_list[0].args[0]
+        self.assertIn('"mode_d_acces": "compte_fourni"', contexte_envoye)
+        self.assertNotIn("Demo-Guidex-2026", contexte_envoye)
+
     def test_le_mot_de_passe_ne_fuit_jamais_dans_le_journal(self):
         with decisions(SAISIR_EMAIL, SAISIR_MDP, TERMINER):
             executer_session(self.session.pk)
@@ -236,6 +258,21 @@ class LancementTests(TestCase):
         tache.delay.assert_called_once_with(session.pk)
         self.assertEqual(session.evenements.get().contenu["texte"], "Teste le panier")
         self.assertContains(self.client.get(reverse("session_live", args=[session.pk])), "Journal de l")
+
+    @override_settings(FERNET_KEY=CLE_TEST)
+    def test_enregistrer_un_compte_fourni(self):
+        rep = self.client.post(reverse("compte_fourni_ajouter", args=[self.projet.pk]), {
+            "libelle": "société minière", "identifiant": "demo.mine", "mot_de_passe": "Demo-Guidex-2026",
+        })
+        self.assertRedirects(rep, reverse("projet_detail", args=[self.projet.pk]))
+        compte = CompteTest.objects.get()
+        self.assertTrue(compte.fourni)
+        self.assertEqual(compte.login, "demo.mine")
+        self.assertNotIn("Demo-Guidex-2026", compte.mot_de_passe_chiffre)
+        self.assertEqual(compte.mot_de_passe, "Demo-Guidex-2026")
+        page = self.client.get(reverse("projet_detail", args=[self.projet.pk]))
+        self.assertContains(page, "demo.mine")
+        self.assertNotContains(page, "Demo-Guidex-2026")
 
     @mock.patch("agent.views.lancer_session")
     def test_une_seule_session_active(self, tache):
