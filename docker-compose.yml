@@ -1,7 +1,7 @@
 # Déploiement Coolify : New Resource → Docker Compose → ce dépôt.
-# Coolify repère chaque ${VARIABLE} ci-dessous et l'affiche dans l'onglet
+# Coolify repère chaque variable entre accolades ci-dessous et l'affiche dans l'onglet
 # « Environment Variables ». Les variables SERVICE_PASSWORD_… sont générées par Coolify
-# lui-même au premier déploiement, puis conservés : rien à saisir pour eux.
+# lui-même au premier déploiement, puis conservées : rien à saisir pour elles.
 x-app-env: &app-env
   SECRET_KEY: ${SERVICE_PASSWORD_64_DJANGO}
   DEBUG: ${DEBUG:-False}
