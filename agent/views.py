@@ -5,7 +5,7 @@ from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from core.forms import ConsigneForm
+from core.forms import LancementForm
 from core.models import ProjetCible
 
 from .events import emettre
@@ -25,13 +25,34 @@ def session_lancer(request, projet_pk):
         messages.info(request, "Une session est déjà en cours pour ce projet.")
         return redirect("session_live", pk=en_cours.pk)
 
-    session = Session.objects.create(projet=projet, lancee_par=request.user)
-    form = ConsigneForm(request.POST)
-    if form.is_valid() and form.cleaned_data["consigne"]:
-        emettre(session, EvenementSession.Type.CONSIGNE,
-                {"texte": form.cleaned_data["consigne"], "auteur": request.user.get_username()})
-    lancer_session.delay(session.pk)
-    return redirect("session_live", pk=session.pk)
+    form = LancementForm(request.POST, projet=projet)
+    if not form.is_valid():
+        messages.error(request, "Lancement impossible : consigne ou compte invalide.")
+        return redirect("projet_detail", pk=projet.pk)
+    consigne = form.cleaned_data["consigne"]
+
+    # « Tous les comptes » : une session par compte fourni, mises en file ; le worker
+    # en fait tourner quelques-unes à la fois. Sinon : le compte choisi (ou le défaut).
+    if "tous" in request.POST:
+        comptes = list(projet.comptes.filter(fourni=True).order_by("identifiant"))
+        if not comptes:
+            messages.error(request, "Aucun compte fourni : enregistre d'abord les comptes à tester.")
+            return redirect("projet_detail", pk=projet.pk)
+    else:
+        comptes = [form.cleaned_data["compte"]]
+
+    sessions = []
+    for compte in comptes:
+        session = Session.objects.create(projet=projet, lancee_par=request.user, compte=compte)
+        if consigne:
+            emettre(session, EvenementSession.Type.CONSIGNE,
+                    {"texte": consigne, "auteur": request.user.get_username()})
+        lancer_session.delay(session.pk)
+        sessions.append(session)
+    if len(sessions) > 1:
+        messages.success(request, f"{len(sessions)} sessions lancées, une par compte : "
+                         "elles tournent quelques-unes à la fois. Suis-les dans la liste des sessions.")
+    return redirect("session_live", pk=sessions[0].pk)
 
 
 @login_required

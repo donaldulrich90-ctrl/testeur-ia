@@ -26,8 +26,12 @@
   <p class="doux">L'agent crée un compte de test, s'inscrit, puis explore l'application et en dresse la carte.</p>
   {% endif %}
   <form method="post" action="{% url 'session_lancer' projet.pk %}" class="commandes">{% csrf_token %}
-    {{ form_consigne.consigne }}
+    {{ form_lancement.consigne }}
+    {% if nb_comptes_fournis > 1 %}{{ form_lancement.compte }}{% endif %}
     <button class="btn principal" type="submit">Lancer l'agent</button>
+    {% if nb_comptes_fournis > 1 %}
+    <button class="btn" type="submit" name="tous" value="1">Tester avec les {{ nb_comptes_fournis }} comptes</button>
+    {% endif %}
   </form>
 </div>
 {% endif %}
@@ -69,7 +73,7 @@
     {% for s in sessions %}
       <p><a href="{% url 'session_live' s.pk %}">Session #{{ s.pk }}</a>
       <span class="badge">{{ s.get_statut_display }}</span>
-      <span class="doux">{{ s.cree_le|date:"d/m/Y H:i" }} · {{ s.nb_actions }} actions</span></p>
+      <span class="doux">{{ s.cree_le|date:"d/m/Y H:i" }} · {{ s.nb_actions }} actions{% if s.compte %} · {{ s.compte.login }}{% endif %}</span></p>
     {% empty %}<p class="doux">Aucune session.</p>{% endfor %}
   </div>
   <div class="carte">
@@ -84,7 +88,7 @@
     au lieu d'en créer un. Utilise un compte de test ou de démonstration, jamais un vrai compte.</p>
     <form method="post" action="{% url 'compte_fourni_ajouter' projet.pk %}">{% csrf_token %}
       {{ form_compte.as_p }}
-      <button class="btn" type="submit">Enregistrer ce compte</button>
+      <button class="btn" type="submit">Enregistrer</button>
     </form>
   </div>
 </div>

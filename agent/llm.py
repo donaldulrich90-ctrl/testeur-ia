@@ -100,6 +100,7 @@ Règles impératives :
 - CAPTCHA ou vérification anti-robot : ne tente pas de la contourner. Mets compte_statut à « bloque » et termine.
 - Dans un formulaire, remplis les champs obligatoires avec des données plausibles et cohérentes.
 - Évite de répéter une action qui a déjà échoué ; si une page n'apporte rien de nouveau, passe à une autre.
+- Vérifie une fois chaque action effectuée, pas davantage : une vérification réussie est acquise, ne la refais pas.
 - Les consignes du client et ses consignes en direct sont prioritaires sur ton plan.
 - Écris `pensee` en français, de façon concise : elle est affichée en direct au client."""
 

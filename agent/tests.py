@@ -262,7 +262,7 @@ class LancementTests(TestCase):
     @override_settings(FERNET_KEY=CLE_TEST)
     def test_enregistrer_un_compte_fourni(self):
         rep = self.client.post(reverse("compte_fourni_ajouter", args=[self.projet.pk]), {
-            "libelle": "société minière", "identifiant": "demo.mine", "mot_de_passe": "Demo-Guidex-2026",
+            "libelle": "société minière", "identifiants": "demo.mine", "mot_de_passe": "Demo-Guidex-2026",
         })
         self.assertRedirects(rep, reverse("projet_detail", args=[self.projet.pk]))
         compte = CompteTest.objects.get()
@@ -273,6 +273,52 @@ class LancementTests(TestCase):
         page = self.client.get(reverse("projet_detail", args=[self.projet.pk]))
         self.assertContains(page, "demo.mine")
         self.assertNotContains(page, "Demo-Guidex-2026")
+
+    @override_settings(FERNET_KEY=CLE_TEST)
+    def test_enregistrer_plusieurs_comptes_d_un_coup(self):
+        CompteTest.objects.create(projet=self.projet, fourni=True, identifiant="demo.mine", libelle="ancien")
+        self.client.post(reverse("compte_fourni_ajouter", args=[self.projet.pk]), {
+            "libelle": "utilisateur", "mot_de_passe": "Demo-Guidex-2026",
+            "identifiants": "demo.mine : société minière\ndemo.securite: sécurité\n\ndemo.douanes\ndemo.mine",
+        })
+        comptes = {c.identifiant: c for c in CompteTest.objects.all()}
+        self.assertEqual(set(comptes), {"demo.mine", "demo.securite", "demo.douanes"})
+        self.assertEqual(comptes["demo.mine"].libelle, "société minière")  # mis à jour, pas dupliqué
+        self.assertEqual(comptes["demo.securite"].libelle, "sécurité")
+        self.assertEqual(comptes["demo.douanes"].libelle, "utilisateur")
+        self.assertTrue(all(c.fourni and c.mot_de_passe == "Demo-Guidex-2026" for c in comptes.values()))
+
+    def test_identifiant_avec_espace_refuse(self):
+        self.client.post(reverse("compte_fourni_ajouter", args=[self.projet.pk]), {
+            "libelle": "x", "mot_de_passe": "Demo-Guidex-2026", "identifiants": "demo mine",
+        })
+        self.assertFalse(CompteTest.objects.exists())
+
+    @mock.patch("agent.events._executeur")
+    @mock.patch("agent.views.lancer_session")
+    def test_lancer_avec_tous_les_comptes(self, tache, _diffusion):
+        self.projet.domaine_verifie = True
+        self.projet.save()
+        a = CompteTest.objects.create(projet=self.projet, fourni=True, identifiant="demo.a")
+        b = CompteTest.objects.create(projet=self.projet, fourni=True, identifiant="demo.b")
+        CompteTest.objects.create(projet=self.projet, email="cree@test.bf")  # créé par l'agent : ignoré
+        self.client.post(reverse("session_lancer", args=[self.projet.pk]), {"tous": "1", "consigne": "Tout"})
+        sessions = list(Session.objects.order_by("pk"))
+        self.assertEqual([s.compte for s in sessions], [a, b])
+        self.assertEqual(tache.delay.call_count, 2)
+        self.assertTrue(all(s.evenements.filter(contenu__texte="Tout").exists() for s in sessions))
+
+    @mock.patch("agent.events._executeur")
+    @mock.patch("agent.views.lancer_session")
+    def test_lancer_avec_un_compte_choisi(self, tache, _diffusion):
+        self.projet.domaine_verifie = True
+        self.projet.save()
+        a = CompteTest.objects.create(projet=self.projet, fourni=True, identifiant="demo.a")
+        CompteTest.objects.create(projet=self.projet, fourni=True, identifiant="demo.b")
+        self.client.post(reverse("session_lancer", args=[self.projet.pk]), {"compte": a.pk})
+        self.assertEqual(Session.objects.get().compte, a)
+        page = self.client.get(reverse("projet_detail", args=[self.projet.pk]))
+        self.assertContains(page, "Tester avec les 2 comptes")
 
     @mock.patch("agent.views.lancer_session")
     def test_une_seule_session_active(self, tache):

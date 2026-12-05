@@ -9,7 +9,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from .forms import CompteFourniForm, ConsigneForm, ProjetForm
+from .forms import CompteFourniForm, LancementForm, ProjetForm
 from .models import CompteTest, ProjetCible
 from .verification import verifier_domaine
 
@@ -40,11 +40,12 @@ def projet_detail(request, pk):
         "projet": projet,
         "comptes": projet.comptes.all()[:20],
         "compte_fourni": projet.comptes.filter(fourni=True).order_by("-pk").first(),
-        "sessions": projet.sessions.all()[:20],
+        "sessions": projet.sessions.select_related("compte")[:20],
         "carte": carte,
         "pages": carte.pages.all()[:100] if carte else [],
         "parcours": carte.parcours.all() if carte else [],
-        "form_consigne": ConsigneForm(),
+        "form_lancement": LancementForm(projet=projet),
+        "nb_comptes_fournis": projet.comptes.filter(fourni=True).count(),
         "form_compte": CompteFourniForm(),
         "fichier_verification": settings.VERIFICATION_FICHIER,
         "prefixe_dns": settings.VERIFICATION_PREFIXE_DNS,
@@ -104,15 +105,17 @@ def compte_fourni_ajouter(request, pk):
     projet = get_object_or_404(ProjetCible, pk=pk, proprietaire=request.user)
     form = CompteFourniForm(request.POST)
     if form.is_valid():
-        compte = CompteTest(
-            projet=projet,
-            fourni=True,
-            libelle=form.cleaned_data["libelle"],
-            identifiant=form.cleaned_data["identifiant"],
-        )
-        compte.mot_de_passe = form.cleaned_data["mot_de_passe"]
-        compte.save()
-        messages.success(request, f"Compte « {compte.identifiant} » enregistré : l'agent s'en servira pour se connecter.")
+        noms = []
+        for identifiant, role in form.cleaned_data["identifiants"]:
+            # Un compte déjà connu est mis à jour (nouveau mot de passe, rôle) plutôt que dupliqué.
+            compte = projet.comptes.filter(fourni=True, identifiant=identifiant).first() or CompteTest(
+                projet=projet, fourni=True, identifiant=identifiant)
+            compte.libelle = role or form.cleaned_data["libelle"]
+            compte.mot_de_passe = form.cleaned_data["mot_de_passe"]
+            compte.save()
+            noms.append(identifiant)
+        messages.success(request, f"{len(noms)} compte(s) enregistré(s) : {', '.join(noms)}.")
     else:
-        messages.error(request, "Compte non enregistré : renseigne l'identifiant et le mot de passe.")
+        erreurs = " ".join(e for liste in form.errors.values() for e in liste)
+        messages.error(request, f"Compte non enregistré. {erreurs}")
     return redirect("projet_detail", pk=projet.pk)
