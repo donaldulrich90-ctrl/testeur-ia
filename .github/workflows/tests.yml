@@ -43,15 +43,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Construire l'image (comme Coolify)
         run: docker build -t testeur-ia .
-      - name: Vérifier que Chromium démarre dans l'image
-        run: |
-          docker run --rm testeur-ia python -c "
-          from playwright.sync_api import sync_playwright
-          with sync_playwright() as p:
-              b = p.chromium.launch(args=['--disable-dev-shm-usage'])
-              page = b.new_page()
-              page.set_content('<h1>ok</h1>')
-              assert page.inner_text('h1') == 'ok'
-              b.close()
-          print('Chromium fonctionne')
-          "
+      - name: Essai réel du navigateur de l'agent dans l'image
+        run: docker run --rm testeur-ia python scripts/essai_navigateur.py

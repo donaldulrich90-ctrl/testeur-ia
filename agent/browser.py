@@ -104,7 +104,8 @@ class Navigateur:
             timezone_id=settings.TIME_ZONE,
         )
         self.context.route("**/*", self._garde_perimetre)
-        self.context.on("page", self._onglets.append)
+        # Playwright n'accepte pas une fonction interne (list.append) comme gestionnaire
+        self.context.on("page", self._sur_nouvel_onglet)
         self.page = self.context.new_page()
         self._onglets.clear()  # la page principale n'est pas un onglet « en trop »
         self.page.on("console", self._sur_console)
@@ -127,6 +128,9 @@ class Navigateur:
         return False
 
     # --- garde-fous et collecte d'erreurs ------------------------------------
+    def _sur_nouvel_onglet(self, onglet):
+        self._onglets.append(onglet)
+
     def _garde_perimetre(self, route, request):
         if request.is_navigation_request() and not self.projet.est_autorise(request.url):
             self._erreur("hors_perimetre", url=request.url[:300], texte="Navigation bloquée")
