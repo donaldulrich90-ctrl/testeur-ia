@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titre %}Mes projets · Testeur IA{% endblock %}
+{% block contenu %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+  <h1 style="margin:0">Mes applications à tester</h1>
+  <a class="btn principal" href="{% url 'projet_creer' %}">+ Nouveau projet</a>
+</div>
+
+{% if projets %}
+<div class="grille">
+  {% for p in projets %}
+  <a class="carte" href="{% url 'projet_detail' p.pk %}" style="color:inherit">
+    <h2>{{ p.nom }}</h2>
+    <p class="doux" style="margin:0 0 8px">{{ p.url_base }}</p>
+    <span class="badge">{{ p.get_environnement_display }}</span>
+    {% if p.domaine_verifie %}<span class="badge ok">Domaine vérifié</span>
+    {% else %}<span class="badge alerte">Domaine à vérifier</span>{% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="carte">
+  <p>Aucun projet pour l'instant. Déclare l'application que tu veux faire tester :
+  l'agent s'y inscrira, l'explorera et apprendra comment elle fonctionne.</p>
+  <a class="btn principal" href="{% url 'projet_creer' %}">Déclarer une application</a>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,102 @@
+# Déploiement Coolify : New Resource → Docker Compose → ce dépôt.
+# Coolify repère chaque ${VARIABLE} ci-dessous et l'affiche dans l'onglet
+# « Environment Variables » : il suffit d'y saisir les valeurs.
+x-app-env: &app-env
+  SECRET_KEY: ${SECRET_KEY}
+  DEBUG: ${DEBUG:-False}
+  ALLOWED_HOSTS: ${ALLOWED_HOSTS}
+  CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
+  DATABASE_URL: postgres://testeur:${POSTGRES_PASSWORD}@db:5432/testeur
+  REDIS_URL: redis://redis:6379/0
+  FERNET_KEY: ${FERNET_KEY}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+  AGENT_MODELE_IA: ${AGENT_MODELE_IA:-claude-sonnet-5-5}
+  AGENT_MAX_ACTIONS: ${AGENT_MAX_ACTIONS:-60}
+  AGENT_MAX_MINUTES: ${AGENT_MAX_MINUTES:-20}
+  TEST_EMAIL_DOMAIN: ${TEST_EMAIL_DOMAIN}
+  MAILPIT_API_URL: http://mailpit:8025
+
+services:
+  web:
+    build: .
+    environment:
+      <<: *app-env
+      # Compte administrateur créé au premier démarrage s'il n'existe pas
+      DJANGO_SUPERUSER_USERNAME: ${ADMIN_USERNAME:-admin}
+      DJANGO_SUPERUSER_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      DJANGO_SUPERUSER_PASSWORD: ${ADMIN_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    volumes:
+      - media:/app/media
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/sante/', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  worker:
+    build: .
+    environment:
+      <<: *app-env
+      # Nécessaire avec l'API synchrone de Playwright : voir agent/tasks.py
+      DJANGO_ALLOW_ASYNC_UNSAFE: "true"
+    # Une session = un navigateur Chromium (300 à 500 Mo de RAM).
+    # Augmenter --concurrency selon la RAM du VPS.
+    command: celery -A config worker --loglevel=info --concurrency=2
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    volumes:
+      - media:/app/media
+    shm_size: "1gb"  # Chromium a besoin de mémoire partagée
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: testeur
+      POSTGRES_USER: testeur
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U testeur -d testeur"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  # Reçoit les e-mails envoyés aux comptes de test (confirmation d'inscription).
+  # Port 25 ouvert + enregistrement MX de TEST_EMAIL_DOMAIN vers le VPS
+  # pour recevoir les e-mails des applications testées.
+  mailpit:
+    image: axllent/mailpit:latest
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+      MP_MAX_MESSAGES: "5000"
+    ports:
+      - "25:1025"
+    expose:
+      - "8025"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  media:

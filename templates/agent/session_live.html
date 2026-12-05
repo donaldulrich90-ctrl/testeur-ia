@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block titre %}Session #{{ session.pk }} · {{ projet.nom }}{% endblock %}
+{% block contenu %}
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px;flex-wrap:wrap">
+  <div>
+    <h1 style="margin:0">Session #{{ session.pk }} · {{ projet.nom }}</h1>
+    <span class="doux">Compte de test : <span id="compte">{{ session.compte.email|default:"en cours de création" }}</span></span>
+  </div>
+  <div>
+    <span id="statut" class="badge">{{ session.get_statut_display }}</span>
+    <span id="connexion" class="badge">connexion…</span>
+    <a class="btn" href="{% url 'projet_detail' projet.pk %}">Retour au projet</a>
+  </div>
+</div>
+
+<div class="direct">
+  <section>
+    <div class="ecran"><img id="ecran" alt="Écran du navigateur de l'agent" hidden><span id="ecran-attente" class="attente">En attente des premières images…</span></div>
+    <div class="commandes">
+      <button class="btn" id="btn-pause" data-cmd="pause">Pause</button>
+      <button class="btn" id="btn-reprendre" data-cmd="reprendre">Reprendre</button>
+      <button class="btn danger" id="btn-arreter" data-cmd="arreter">Arrêter</button>
+      <form id="form-consigne" class="commandes" style="margin:0;flex:1">
+        <input type="text" id="consigne" maxlength="500" placeholder="Consigne à l'agent : « teste surtout le paiement »">
+        <button class="btn principal" type="submit">Envoyer</button>
+      </form>
+    </div>
+    <div class="carte" style="margin-top:18px">
+      <h2>Pages découvertes <span id="nb-pages" class="badge">0</span></h2>
+      <table id="pages"><tr><th>Page</th><th>Type</th><th>Rôle</th></tr></table>
+    </div>
+  </section>
+
+  <section class="carte">
+    <h2>Journal de l'agent <span id="nb-erreurs" class="badge">0 erreur</span></h2>
+    <div id="journal" class="journal"></div>
+  </section>
+</div>
+{{ session.pk|json_script:"session-id" }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const sessionId = JSON.parse(document.getElementById("session-id").textContent);
+  const $ = (id) => document.getElementById(id);
+  const journal = $("journal"), ecran = $("ecran");
+  const ACTIVES = ["en_attente", "en_cours", "en_pause", "arret_demande"];
+  const LIBELLES = { en_attente: "En attente", en_cours: "En cours", en_pause: "En pause",
+    arret_demande: "Arrêt demandé", terminee: "Terminée", echouee: "Échouée" };
+  const pages = new Map();
+  let nbErreurs = 0, ws = null, statut = "{{ session.statut }}", tentatives = 0;
+
+  const heure = (iso) => iso ? new Date(iso).toLocaleTimeString("fr-FR") : new Date().toLocaleTimeString("fr-FR");
+
+  function ajouter(classe, texte, iso) {
+    const div = document.createElement("div");
+    div.className = "evt " + classe;
+    const h = document.createElement("span");
+    h.className = "heure"; h.textContent = heure(iso);
+    div.append(h, document.createTextNode(texte));   // textContent : jamais d'HTML injecté
+    const enBas = journal.scrollHeight - journal.scrollTop - journal.clientHeight < 40;
+    journal.append(div);
+    if (enBas) journal.scrollTop = journal.scrollHeight;
+  }
+
+  function majStatut(s) {
+    statut = s;
+    const b = $("statut");
+    b.textContent = LIBELLES[s] || s;
+    b.className = "badge " + (s === "terminee" ? "ok" : s === "echouee" ? "erreur" : s === "en_pause" ? "alerte" : "");
+    const active = ACTIVES.includes(s);
+    $("btn-pause").disabled = s !== "en_cours";
+    $("btn-reprendre").disabled = s !== "en_pause";
+    $("btn-arreter").disabled = !active;
+    $("consigne").disabled = !active;
+  }
+
+  function majPage(c) {
+    let ligne = pages.get(c.url);
+    if (!ligne) {
+      ligne = $("pages").insertRow();
+      for (let i = 0; i < 3; i++) ligne.insertCell();
+      pages.set(c.url, ligne);
+      $("nb-pages").textContent = pages.size;
+    }
+    ligne.cells[0].textContent = c.titre || c.url;
+    if (c.type) ligne.cells[1].textContent = c.type;
+    if (c.resume) ligne.cells[2].textContent = c.resume;
+  }
+
+  function traiter(m, enDirect = true) {
+    const c = m.contenu || {};
+    switch (m.type) {
+      case "browser.frame":
+        ecran.src = "data:image/jpeg;base64," + c.image;
+        ecran.hidden = false; $("ecran-attente").hidden = true;
+        break;
+      case "session.status":
+        majStatut(c.statut);
+        ajouter("statut", c.libelle || LIBELLES[c.statut], m.horodatage);
+        break;
+      case "agent.thought":
+        ajouter("pensee", `Étape ${c.etape} : ${c.texte}`, m.horodatage);
+        break;
+      case "agent.action": {
+        const quoi = [c.type, c.cible, c.texte ? `« ${c.texte} »` : ""].filter(Boolean).join(" ");
+        ajouter("action", `${quoi} → ${c.resultat}`, m.horodatage);
+        break;
+      }
+      case "map.update":
+        majPage(c);
+        if (c.nouvelle) ajouter("decouverte", `Nouvelle page : ${c.titre || c.url}`, m.horodatage);
+        break;
+      case "browser.error":
+        nbErreurs++;
+        $("nb-erreurs").textContent = nbErreurs + (nbErreurs > 1 ? " erreurs" : " erreur");
+        $("nb-erreurs").className = "badge erreur";
+        ajouter("erreur", `Erreur ${c.type}${c.statut ? " " + c.statut : ""} : ${c.texte || c.url || ""}`, m.horodatage);
+        break;
+      case "user.instruction":
+        ajouter("consigne", `Consigne : ${c.texte}`, m.horodatage);
+        break;
+      case "agent.email":
+        ajouter("action", `E-mail lu : « ${c.objet} »`, m.horodatage);
+        break;
+    }
+  }
+
+  function connecter() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/ws/sessions/${sessionId}/`);
+    ws.onopen = () => { tentatives = 0; $("connexion").textContent = "en direct"; $("connexion").className = "badge ok"; };
+    ws.onmessage = (e) => {
+      const m = JSON.parse(e.data);
+      if (m.type === "history") {
+        journal.replaceChildren(); pages.clear(); nbErreurs = 0;
+        $("pages").querySelectorAll("tr:not(:first-child)").forEach((r) => r.remove());
+        m.contenu.evenements.forEach((evt) => traiter(evt, false));
+        majStatut(m.contenu.statut);
+      } else traiter(m);
+    };
+    ws.onclose = () => {
+      $("connexion").textContent = "déconnecté"; $("connexion").className = "badge alerte";
+      if (ACTIVES.includes(statut) && tentatives < 20) setTimeout(connecter, Math.min(1000 * 2 ** tentatives++, 15000));
+    };
+  }
+
+  const envoyer = (obj) => ws && ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(obj));
+  document.querySelectorAll("[data-cmd]").forEach((b) => b.addEventListener("click", () => envoyer({ cmd: b.dataset.cmd })));
+  $("form-consigne").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const texte = $("consigne").value.trim();
+    if (texte) { envoyer({ cmd: "consigne", texte }); $("consigne").value = ""; }
+  });
+
+  majStatut(statut);
+  connecter();
+})();
+</script>
+{% endblock %}

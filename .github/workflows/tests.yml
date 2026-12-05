@@ -1,0 +1,57 @@
+# Vérifie l'application à chaque envoi de code : réglages Django, migrations à jour,
+# tests automatiques, puis construction de l'image Docker utilisée par Coolify.
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: cle-de-test
+      DEBUG: "True"
+      REDIS_URL: memory
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: Générer une clé de chiffrement de test
+        run: echo "FERNET_KEY=$(python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$GITHUB_ENV"
+
+      - name: Vérifier la configuration Django
+        run: python manage.py check
+
+      - name: Vérifier que les migrations sont à jour
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Lancer les tests
+        run: python manage.py test --verbosity 2
+
+  image-docker:
+    runs-on: ubuntu-latest
+    needs: tests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire l'image (comme Coolify)
+        run: docker build -t testeur-ia .
+      - name: Vérifier que Chromium démarre dans l'image
+        run: |
+          docker run --rm testeur-ia python -c "
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              b = p.chromium.launch(args=['--disable-dev-shm-usage'])
+              page = b.new_page()
+              page.set_content('<h1>ok</h1>')
+              assert page.inner_text('h1') == 'ok'
+              b.close()
+          print('Chromium fonctionne')
+          "

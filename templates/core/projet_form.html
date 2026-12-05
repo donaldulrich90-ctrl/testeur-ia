@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titre %}Nouveau projet · Testeur IA{% endblock %}
+{% block contenu %}
+<div class="carte" style="max-width:720px">
+  <h1>Déclarer une application à tester</h1>
+  <p class="doux">Conseil : utilise ton environnement de <strong>staging</strong>, avec le CAPTCHA désactivé
+  ou une clé de test, pour que l'agent puisse s'inscrire.</p>
+  <form method="post">{% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn principal" type="submit">Créer le projet</button>
+    <a class="btn" href="{% url 'tableau_de_bord' %}">Annuler</a>
+  </form>
+</div>
+{% endblock %}

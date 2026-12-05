@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block titre %}{{ projet.nom }} · Testeur IA{% endblock %}
+{% block contenu %}
+<h1>{{ projet.nom }}</h1>
+<p class="doux">{{ projet.url_base }} · {{ projet.get_environnement_display }}</p>
+
+{% if not projet.domaine_verifie %}
+<div class="carte">
+  <h2>1. Prouve que tu es propriétaire de {{ projet.domaine }}</h2>
+  <p>L'agent ne teste que des applications dont la propriété est vérifiée. Choisis une méthode :</p>
+  <p><strong>Fichier</strong> : publie l'adresse
+    <code>{{ projet.url_base }}{{ fichier_verification }}</code> contenant :</p>
+  <pre>{{ projet.jeton_verification }}</pre>
+  <p><strong>ou DNS</strong> : ajoute un enregistrement TXT sur <code>{{ projet.domaine }}</code> :</p>
+  <pre>{{ prefixe_dns }}{{ projet.jeton_verification }}</pre>
+  <form method="post" action="{% url 'projet_verifier' projet.pk %}">{% csrf_token %}
+    <button class="btn principal" type="submit">Vérifier maintenant</button>
+  </form>
+</div>
+{% else %}
+<div class="carte">
+  <h2>Lancer une session d'exploration</h2>
+  <p class="doux">L'agent crée un compte de test, s'inscrit, puis explore l'application et en dresse la carte.</p>
+  <form method="post" action="{% url 'session_lancer' projet.pk %}" class="commandes">{% csrf_token %}
+    {{ form_consigne.consigne }}
+    <button class="btn principal" type="submit">Lancer l'agent</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="carte">
+  <h2>Ce que l'agent a appris</h2>
+  {% if carte and carte.resume %}<p>{{ carte.resume|linebreaksbr }}</p>
+  {% else %}<p class="doux">Rien encore : lance une première exploration.</p>{% endif %}
+
+  {% if parcours %}
+  <h2 style="margin-top:16px">Parcours identifiés ({{ parcours|length }})</h2>
+  <table>
+    <tr><th>Parcours</th><th>Étapes</th><th>Rôle</th></tr>
+    {% for p in parcours %}
+    <tr><td>{{ p.nom }}</td><td>{{ p.etapes|join:" → " }}</td><td>{{ p.role_requis|default:"—" }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+
+  {% if pages %}
+  <h2 style="margin-top:16px">Pages découvertes ({{ pages|length }})</h2>
+  <table>
+    <tr><th>Page</th><th>Type</th><th>Rôle de la page</th><th></th></tr>
+    {% for pg in pages %}
+    <tr>
+      <td>{{ pg.titre|default:pg.url }}<br><span class="doux">{{ pg.url }}</span></td>
+      <td>{{ pg.type_page|default:"—" }}</td>
+      <td>{{ pg.resume|default:"—" }}</td>
+      <td>{% if pg.capture %}<a href="{% url 'capture_page' pg.pk %}" target="_blank">Capture</a>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+
+<div class="grille">
+  <div class="carte">
+    <h2>Sessions</h2>
+    {% for s in sessions %}
+      <p><a href="{% url 'session_live' s.pk %}">Session #{{ s.pk }}</a>
+      <span class="badge">{{ s.get_statut_display }}</span>
+      <span class="doux">{{ s.cree_le|date:"d/m/Y H:i" }} · {{ s.nb_actions }} actions</span></p>
+    {% empty %}<p class="doux">Aucune session.</p>{% endfor %}
+  </div>
+  <div class="carte">
+    <h2>Comptes de test</h2>
+    {% for c in comptes %}
+      <p>{{ c.email }} <span class="badge">{{ c.get_statut_display }}</span></p>
+    {% empty %}<p class="doux">Créés automatiquement au lancement d'une session.</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

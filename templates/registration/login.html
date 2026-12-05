@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titre %}Connexion · Testeur IA{% endblock %}
+{% block contenu %}
+<div class="carte" style="max-width:420px;margin:40px auto">
+  <h1>Connexion</h1>
+  <form method="post">{% csrf_token %}
+    {{ form.as_p }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="btn principal" type="submit">Se connecter</button>
+  </form>
+</div>
+{% endblock %}
