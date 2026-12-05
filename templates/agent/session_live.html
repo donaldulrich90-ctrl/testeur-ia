@@ -51,7 +51,9 @@
   const pages = new Map();
   let nbErreurs = 0, ws = null, statut = "{{ session.statut }}", tentatives = 0;
 
-  const heure = (iso) => iso ? new Date(iso).toLocaleTimeString("fr-FR") : new Date().toLocaleTimeString("fr-FR");
+  // Heure du serveur (fuseau du projet), pas celle de l'ordinateur qui regarde.
+  const FUSEAU = "{{ fuseau }}";
+  const heure = (iso) => (iso ? new Date(iso) : new Date()).toLocaleTimeString("fr-FR", {timeZone: FUSEAU});
 
   function ajouter(classe, texte, iso) {
     const div = document.createElement("div");

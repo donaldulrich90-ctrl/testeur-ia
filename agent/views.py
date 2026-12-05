@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, Http404
@@ -38,7 +39,9 @@ def session_live(request, pk):
     session = get_object_or_404(
         Session.objects.select_related("projet", "compte"), pk=pk, projet__proprietaire=request.user
     )
-    return render(request, "agent/session_live.html", {"session": session, "projet": session.projet})
+    return render(request, "agent/session_live.html", {
+        "session": session, "projet": session.projet, "fuseau": settings.TIME_ZONE,
+    })
 
 
 @login_required
