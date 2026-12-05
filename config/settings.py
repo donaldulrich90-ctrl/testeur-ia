@@ -125,9 +125,17 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TASK_TIME_LIMIT = 60 * 60  # une session ne dépasse jamais une heure
 
 # --- Sécurité des secrets ----------------------------------------------------
-# Clé Fernet pour chiffrer les mots de passe des comptes de test.
-# Générer : python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# Clé Fernet pour chiffrer les mots de passe des comptes de test : soit donnée telle
+# quelle (FERNET_KEY), soit dérivée d'un secret aléatoire (FERNET_SECRET, généré par
+# Coolify). Si l'une ou l'autre change, les mots de passe déjà chiffrés deviennent illisibles.
 FERNET_KEY = os.environ.get("FERNET_KEY", "")
+if not FERNET_KEY and os.environ.get("FERNET_SECRET"):
+    import base64
+    import hashlib
+
+    FERNET_KEY = base64.urlsafe_b64encode(
+        hashlib.sha256(os.environ["FERNET_SECRET"].encode()).digest()
+    ).decode()
 
 # --- Agent testeur -----------------------------------------------------------
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -144,8 +152,11 @@ MAILPIT_API_URL = os.environ.get("MAILPIT_API_URL", "http://mailpit:8025")
 VERIFICATION_FICHIER = "/.well-known/testeur-verification.txt"
 VERIFICATION_PREFIXE_DNS = "testeur-verification="
 
-if not DEBUG:
-    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# HTTPS=False tant que la plateforme est servie en http (adresse automatique sslip.io) :
+# sinon le navigateur refuse les cookies de connexion.
+HTTPS = env_bool("HTTPS", True)
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+if not DEBUG and HTTPS:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
 

@@ -1,14 +1,16 @@
 # Déploiement Coolify : New Resource → Docker Compose → ce dépôt.
 # Coolify repère chaque ${VARIABLE} ci-dessous et l'affiche dans l'onglet
-# « Environment Variables » : il suffit d'y saisir les valeurs.
+# « Environment Variables ». Les variables SERVICE_PASSWORD_… sont générées par Coolify
+# lui-même au premier déploiement, puis conservés : rien à saisir pour eux.
 x-app-env: &app-env
-  SECRET_KEY: ${SECRET_KEY}
+  SECRET_KEY: ${SERVICE_PASSWORD_64_DJANGO}
   DEBUG: ${DEBUG:-False}
+  HTTPS: ${HTTPS:-True}
   ALLOWED_HOSTS: ${ALLOWED_HOSTS}
   CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
-  DATABASE_URL: postgres://testeur:${POSTGRES_PASSWORD}@db:5432/testeur
+  DATABASE_URL: postgres://testeur:${SERVICE_PASSWORD_POSTGRES}@db:5432/testeur
   REDIS_URL: redis://redis:6379/0
-  FERNET_KEY: ${FERNET_KEY}
+  FERNET_SECRET: ${SERVICE_PASSWORD_64_FERNET}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
   AGENT_MODELE_IA: ${AGENT_MODELE_IA:-claude-sonnet-5-5}
   AGENT_MAX_ACTIONS: ${AGENT_MAX_ACTIONS:-60}
@@ -68,7 +70,7 @@ services:
     environment:
       POSTGRES_DB: testeur
       POSTGRES_USER: testeur
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

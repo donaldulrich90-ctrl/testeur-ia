@@ -7,20 +7,22 @@ en dresse la carte (pages, parcours métier, rôles) et montre tout en direct.
 
 ## Mise en ligne sur Coolify
 
-### 1. Préparer les valeurs secrètes
+### 1. Les valeurs à fournir
 
-| Variable | Comment l'obtenir |
+Coolify génère lui-même les secrets techniques (`SERVICE_PASSWORD_64_DJANGO`,
+`SERVICE_PASSWORD_64_FERNET`, `SERVICE_PASSWORD_POSTGRES`) et les conserve. Il reste :
+
+| Variable | Valeur |
 | --- | --- |
-| `SECRET_KEY` | `python -c "import secrets; print(secrets.token_urlsafe(50))"` |
-| `FERNET_KEY` | `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
-| `POSTGRES_PASSWORD` | un mot de passe long, sans caractère `@`, `:` ni `/` |
-| `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | ton compte administrateur, créé au premier démarrage |
+| `ADMIN_PASSWORD` | mot de passe de ton compte administrateur (créé au premier démarrage) |
 | `ANTHROPIC_API_KEY` | console.anthropic.com → API Keys |
-| `ALLOWED_HOSTS` | le domaine de la plateforme, ex. `testeur.ton-domaine.com` |
-| `CSRF_TRUSTED_ORIGINS` | le même avec https, ex. `https://testeur.ton-domaine.com` |
-| `TEST_EMAIL_DOMAIN` | domaine des e-mails des comptes de test, ex. `test.ton-domaine.com` |
+| `ALLOWED_HOSTS` | le domaine de la plateforme, sans http |
+| `CSRF_TRUSTED_ORIGINS` | le même avec son protocole, ex. `https://testeur.ton-domaine.com` |
+| `HTTPS` | `False` tant que l'adresse est en http (sslip.io), `True` ensuite |
+| `ADMIN_USERNAME`, `ADMIN_EMAIL`, `TEST_EMAIL_DOMAIN` | à ton choix |
 
-Garde `FERNET_KEY` en lieu sûr : si elle change, les mots de passe des comptes de test déjà créés deviennent illisibles.
+Ne supprime pas `SERVICE_PASSWORD_64_FERNET` dans Coolify : si elle change, les mots de passe
+des comptes de test déjà créés deviennent illisibles.
 
 ### 2. Créer la ressource
 
