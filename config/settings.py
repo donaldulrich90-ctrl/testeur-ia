@@ -12,15 +12,28 @@ import dj_database_url
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def env_texte(nom, defaut=""):
+    """Valeur d'une variable ; une variable présente mais vide compte comme absente
+    (Coolify transmet les variables non renseignées comme chaînes vides)."""
+    return os.environ.get(nom) or defaut
+
+
 def env_bool(nom, defaut=False):
-    return os.environ.get(nom, str(defaut)).lower() in ("1", "true", "yes", "oui")
+    return env_texte(nom, str(defaut)).lower() in ("1", "true", "yes", "oui")
+
+
+def env_entier(nom, defaut):
+    try:
+        return int(env_texte(nom, str(defaut)))
+    except ValueError:
+        return defaut
 
 
 def env_liste(nom, defaut=""):
     return [v.strip() for v in os.environ.get(nom, defaut).split(",") if v.strip()]
 
 
-SECRET_KEY = os.environ.get("SECRET_KEY", "change-moi-en-production")
+SECRET_KEY = env_texte("SECRET_KEY", "change-moi-en-production")
 DEBUG = env_bool("DEBUG", False)
 # localhost reste toujours autorisé pour le contrôle de santé interne du conteneur
 ALLOWED_HOSTS = env_liste("ALLOWED_HOSTS") + ["localhost", "127.0.0.1"]
@@ -98,7 +111,7 @@ EN_TEST = len(sys.argv) > 1 and sys.argv[1] == "test"
 if EN_TEST:  # pas de manifeste collectstatic pendant les tests
     STORAGES["staticfiles"]["BACKEND"] = "django.contrib.staticfiles.storage.StaticFilesStorage"
 MEDIA_URL = "media/"
-MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", BASE_DIR / "media"))
+MEDIA_ROOT = Path(env_texte("MEDIA_ROOT", str(BASE_DIR / "media")))
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
@@ -106,7 +119,7 @@ LOGIN_REDIRECT_URL = "tableau_de_bord"
 LOGOUT_REDIRECT_URL = "login"
 
 # --- Temps réel (Channels) et tâches de fond (Celery) -----------------------
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+REDIS_URL = env_texte("REDIS_URL", "redis://localhost:6379/0")
 
 if REDIS_URL == "memory":  # tests automatiques, sans Redis
     CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
@@ -128,7 +141,7 @@ CELERY_TASK_TIME_LIMIT = 60 * 60  # une session ne dépasse jamais une heure
 # Clé Fernet pour chiffrer les mots de passe des comptes de test : soit donnée telle
 # quelle (FERNET_KEY), soit dérivée d'un secret aléatoire (FERNET_SECRET, généré par
 # Coolify). Si l'une ou l'autre change, les mots de passe déjà chiffrés deviennent illisibles.
-FERNET_KEY = os.environ.get("FERNET_KEY", "")
+FERNET_KEY = env_texte("FERNET_KEY")
 if not FERNET_KEY and os.environ.get("FERNET_SECRET"):
     import base64
     import hashlib
@@ -138,15 +151,15 @@ if not FERNET_KEY and os.environ.get("FERNET_SECRET"):
     ).decode()
 
 # --- Agent testeur -----------------------------------------------------------
-ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-AGENT_MODELE_IA = os.environ.get("AGENT_MODELE_IA", "claude-sonnet-5-5")
-AGENT_MAX_ACTIONS = int(os.environ.get("AGENT_MAX_ACTIONS", "60"))
-AGENT_MAX_MINUTES = int(os.environ.get("AGENT_MAX_MINUTES", "20"))
+ANTHROPIC_API_KEY = env_texte("ANTHROPIC_API_KEY")
+AGENT_MODELE_IA = env_texte("AGENT_MODELE_IA", "claude-sonnet-5-5")
+AGENT_MAX_ACTIONS = env_entier("AGENT_MAX_ACTIONS", 60)
+AGENT_MAX_MINUTES = env_entier("AGENT_MAX_MINUTES", 20)
 AGENT_HEADLESS = env_bool("AGENT_HEADLESS", True)
 
 # Boîtes e-mail des comptes de test (Mailpit)
-TEST_EMAIL_DOMAIN = os.environ.get("TEST_EMAIL_DOMAIN", "test.example.com")
-MAILPIT_API_URL = os.environ.get("MAILPIT_API_URL", "http://mailpit:8025")
+TEST_EMAIL_DOMAIN = env_texte("TEST_EMAIL_DOMAIN", "test.example.com")
+MAILPIT_API_URL = env_texte("MAILPIT_API_URL", "http://mailpit:8025")
 
 # Nom du fichier de preuve de propriété du domaine
 VERIFICATION_FICHIER = "/.well-known/testeur-verification.txt"

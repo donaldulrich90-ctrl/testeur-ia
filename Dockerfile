@@ -20,7 +20,8 @@ RUN useradd --create-home agent \
     && chown -R agent:agent /app
 USER agent
 
-RUN SECRET_KEY=build python manage.py collectstatic --noinput
+# collectstatic sans les variables de déploiement (Coolify en injecte pendant la construction)
+RUN env -i PATH="$PATH" HOME=/home/agent SECRET_KEY=build python manage.py collectstatic --noinput
 
 EXPOSE 8000
 
