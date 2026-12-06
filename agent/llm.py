@@ -101,6 +101,10 @@ Règles impératives :
 - Dans un formulaire, remplis les champs obligatoires avec des données plausibles et cohérentes.
 - Évite de répéter une action qui a déjà échoué ; si une page n'apporte rien de nouveau, passe à une autre.
 - Vérifie une fois chaque action effectuée, pas davantage : une vérification réussie est acquise, ne la refais pas.
+- Si le contexte contient « alerte_boucle », obéis-y : change immédiatement d'approche.
+- Avant de signaler une anomalie, assure-toi que tu compares bien le même objet (même référence,
+  même dossier) et qu'il ne s'agit pas d'un refus normal de l'application (stock insuffisant,
+  droit manquant, champ obligatoire) : un refus justifié et clairement expliqué est un comportement correct.
 - Les consignes du client et ses consignes en direct sont prioritaires sur ton plan.
 - Écris `pensee` en français, de façon concise : elle est affichée en direct au client."""
 
@@ -120,6 +124,29 @@ def _ligne_element(e: dict) -> str:
     if not e.get("a_l_ecran"):
         parties.append("(hors écran)")
     return " ".join(parties)
+
+
+def _sans_numero(ligne: str) -> str:
+    numero, point, reste = ligne.partition(". ")
+    return reste if point and numero.isdigit() else ligne
+
+
+def detecter_boucle(historique) -> str:
+    """Repère un agent qui tourne en rond (même action répétée, défilements à la chaîne)
+    et renvoie l'alerte à lui montrer ; chaîne vide sinon."""
+    recentes = [_sans_numero(l) for l in list(historique)[-6:]]
+    if not recentes:
+        return ""
+    plus_frequente = max(set(recentes), key=recentes.count)
+    if recentes.count(plus_frequente) >= 3:
+        return (f"Tu as fait {recentes.count(plus_frequente)} fois la même action ({plus_frequente[:120]}) "
+                "sans progrès. Change d'approche : autre page, autre parcours, ou termine ce parcours "
+                "en notant ce qui bloque.")
+    defilements = sum(1 for l in recentes if l.startswith("defiler"))
+    if defilements >= 4:
+        return (f"{defilements} défilements sur tes 6 dernières actions : ce que tu cherches n'est "
+                "probablement pas sur cette page. Utilise les éléments déjà listés ou passe à autre chose.")
+    return ""
 
 
 def construire_contexte(*, projet, compte, observation, pages_connues, parcours_connus,
@@ -145,6 +172,9 @@ def construire_contexte(*, projet, compte, observation, pages_connues, parcours_
     }
     if dernier_email:
         blocs["dernier_email_recu"] = dernier_email
+    alerte = detecter_boucle(historique)
+    if alerte:
+        blocs["alerte_boucle"] = alerte
     elements = "\n".join(_ligne_element(e) for e in observation.elements) or "(aucun élément interactif)"
     return (
         "CONTEXTE\n" + json.dumps(blocs, ensure_ascii=False, indent=1)

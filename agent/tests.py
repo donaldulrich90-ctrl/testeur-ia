@@ -401,3 +401,30 @@ class DeciderTests(TestCase):
         with mock.patch("agent.llm._client_ia", return_value=client):
             with self.assertRaises(RuntimeError):
                 llm.decider("contexte", "aW1n")
+
+
+class BoucleTests(TestCase):
+    def test_pas_d_alerte_sur_un_parcours_normal(self):
+        historique = ["1. cliquer a « Dossiers » → ok", "2. cliquer a « 000002 » → ok", "3. defiler  bas → ok"]
+        self.assertEqual(llm.detecter_boucle(historique), "")
+
+    def test_meme_action_repetee(self):
+        historique = [f"{i}. cliquer a « Préparer » → ok" for i in range(1, 4)]
+        self.assertIn("3 fois la même action", llm.detecter_boucle(historique))
+
+    def test_defilements_a_la_chaine(self):
+        historique = ["1. defiler  bas → ok", "2. defiler  haut → ok", "3. cliquer a « X » → ok",
+                      "4. defiler  bas → ok", "5. defiler  haut → ok"]
+        self.assertIn("défilements", llm.detecter_boucle(historique))
+
+    def test_l_alerte_arrive_dans_le_contexte(self):
+        user = get_user_model().objects.create_user("d", password="x")
+        projet = ProjetCible.objects.create(proprietaire=user, nom="B", url_base="https://a.com")
+        compte = CompteTest.objects.create(projet=projet, fourni=True, identifiant="demo.a")
+        obs = Observation(url="https://a.com/", titre="T", texte="", elements=[], capture=b"")
+        texte = llm.construire_contexte(
+            projet=projet, compte=compte, observation=obs, pages_connues=[], parcours_connus=[],
+            historique=[f"{i}. defiler  bas → ok" for i in range(1, 6)], consignes=[],
+            dernier_email=None, etape=6, max_etapes=60,
+        )
+        self.assertIn("alerte_boucle", texte)
